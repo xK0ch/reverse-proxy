@@ -1,0 +1,30 @@
+services:
+  traefik:
+    build: .
+    image: reverse-proxy:latest
+    container_name: traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    networks:
+      - proxy-net
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+volumes:
+  letsencrypt:
+    name: reverse-proxy-letsencrypt
+
+networks:
+  proxy-net:
+    name: proxy-net
+    external: true
