@@ -1,6 +1,7 @@
 global:
   checkNewVersion: false
   sendAnonymousUsage: false
+  aliasHeadersStrategy: delete
 
 entryPoints:
   web:
