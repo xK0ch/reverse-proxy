@@ -1,6 +1,5 @@
 global:
   checkNewVersion: false
-  sendAnonymousUsage: false
   aliasHeadersStrategy: delete
 
 entryPoints:
@@ -35,10 +34,6 @@ providers:
     network: proxy-net
   file:
     directory: /etc/traefik/dynamic
-    watch: true
-
-api:
-  dashboard: false
 
 log:
   level: INFO

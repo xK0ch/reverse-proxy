@@ -1,39 +1,24 @@
 # reverse-proxy
 
-[Traefik](https://traefik.io/traefik/) reverse proxy for all web projects on my server. It is the only
-container with the public ports 80 and 443, requests and renews the Let's Encrypt certificates on its
-own and forwards each subdomain to its container.
+[Traefik](https://traefik.io/traefik/) reverse proxy for all web projects on my server. It is the only container with the public ports 80 and 443. It gets the Let's Encrypt certificates and forwards each subdomain to its container.
+
+## Structure
 
 ```
-Internet (80/443)
-        │
-        ▼
-traefik ──► Docker network "proxy-net"
-        ├── fynn-koch.de, www.fynn-koch.de  → fynn-koch-landingpage
-        ├── dance-school.fynn-koch.de       → dance-school-ui
-        ├── resume.fynn-koch.de             → resume-ui
-        ├── shikaku.fynn-koch.de            → shikaku
-        ├── status.fynn-koch.de             → status-ui
-        └── meals.fynn-koch.de              → mealplan-ui
+Dockerfile                         Traefik image with the configuration built in
+docker-compose-reverse-proxy.yml   Container, ports and the certificate volume
+traefik.yml                        Entrypoints, HTTP to HTTPS redirect, Let's Encrypt, Docker labels
+dynamic/
+└── middlewares.yml                Security headers for every site, TLS 1.3 minimum
 ```
 
-Routing is not configured in this repo. Every project describes its own subdomain with labels in its
-docker-compose file, Traefik picks them up as soon as the container starts.
+## Configuration
 
-## Files
+### Add a project
 
-| File                               | Content                                                           |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| `Dockerfile`                       | Traefik image with the configuration below built in               |
-| `docker-compose-reverse-proxy.yml` | Container, ports, volume `reverse-proxy-letsencrypt`              |
-| `traefik.yml`                      | Entrypoints, HTTP to HTTPS redirect, Let's Encrypt, Docker labels |
-| `dynamic/middlewares.yml`          | Security headers for every site, TLS 1.2 minimum                  |
-
-## Adding a new project
-
-1. **DNS:** add a CNAME record `myproject` pointing to `fynn-koch.de` and wait until
-   `ping myproject.fynn-koch.de` answers with the server IP.
-2. **docker-compose:** join `proxy-net`, publish no ports and add the labels:
+1. Add a CNAME record `myproject` that points to `fynn-koch.de`.
+2. Wait until `ping myproject.fynn-koch.de` answers with the server IP.
+3. In the compose file of the project, join `proxy-net`, publish no ports and add the labels:
 
    ```yaml
    services:
@@ -56,21 +41,25 @@ docker-compose file, Traefik picks them up as soon as the container starts.
        external: true
    ```
 
-   The router name (`myproject`) must be unique across all projects. The port is the port the
-   container listens on internally.
+4. Start the Jenkins job of the project. Traefik gets the certificate when the container starts. You restart nothing else.
 
-3. **Deploy:** build the project in Jenkins. Traefik requests the certificate on the first request,
-   nothing else has to be restarted.
+Use a router name (`myproject`) that no other project uses. Set the port to the port that the container listens on.
 
-## First setup on a server
+## Deployment
 
-The network is shared by all projects and created once:
+1. Create the network that all projects share, once per server: `sudo docker network create proxy-net`.
+2. Start the Jenkins job of this repo. It builds the image and restarts Traefik.
 
-```bash
-sudo docker network create proxy-net
-```
+To update Traefik, change the version in the `Dockerfile`, push and start the job.
 
-Then build the Jenkins job of this repo. Certificates live in the Docker volume
-`reverse-proxy-letsencrypt`, deleting it only makes Traefik request them again.
+## Decisions
 
-To update Traefik, change the version in the `Dockerfile`, push and build.
+**Routing in each project.** This repo has no routes. Each project sets its subdomain with labels in its own compose file. Traefik reads them from the Docker socket when the container starts.
+
+**Configuration in the image.** The `Dockerfile` copies `traefik.yml` and `dynamic/` into the image. A change goes live only with a new build, so Traefik does not watch the files.
+
+**Certificates in a volume.** The volume `reverse-proxy-letsencrypt` keeps the certificates between builds. If you delete it, Traefik requests new certificates.
+
+**TLS 1.3 only.** The proxy rejects TLS 1.2 and older. Post-quantum key exchange (X25519MLKEM768) needs TLS 1.3, and Traefik 3.8 offers it by default.
+
+**Alias headers removed.** `aliasHeadersStrategy: delete` drops request headers that alias a header name Traefik manages.

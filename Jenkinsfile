@@ -8,12 +8,6 @@ pipeline {
   }
 
   stages {
-    stage('Validate') {
-      steps {
-        sh 'docker compose -f docker-compose-reverse-proxy.yml config --quiet'
-      }
-    }
-
     stage('Deploy') {
       steps {
         sh 'docker compose -f docker-compose-reverse-proxy.yml up --build -d --remove-orphans'
